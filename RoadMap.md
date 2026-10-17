@@ -1,49 +1,82 @@
-# Contributing to amlint
+# Roadmap
 
-This is the short version: set up, run the tests, open a pull request. The full guide, with
-how to add a check, the tests against the real Alertmanager and the browser playground, is
-[docs/contributing.md](docs/contributing.md), also on the
-[docs site](https://danikdanik2013.github.io/amlint/contributing/). Looking for something to
-work on? See [ROADMAP.md](ROADMAP.md).
+Where amlint is going after 0.6.0, release by release. This is a plan, not a promise: items
+can move between releases or drop out. Want to work on one? Open an issue first, so two
+people don't build the same thing.
 
-## Set up
+Last updated: 2026-10-17.
 
-```bash
-git clone https://github.com/danikdanik2013/amlint
-cd amlint
-pip install -e ".[dev]"
-```
+## 0.6.1: fixes
 
-You need Python 3.9 or later.
+- **Messages lose text in square brackets.** Text output prints finding messages as Rich
+  markup, so `env=~[a-z]{3}` shows up as `env=~{3}`. JSON, SARIF and the editor are fine.
+- **SARIF links to the check.** `helpUri` points at the list of all checks. Point it at the
+  check's own section instead, as the editor already does (`docs_url()` in `explains.py`).
 
-## Run the tests
+## 0.7: the editor as the main tool
 
-CI runs these on Python 3.9 to 3.15:
+`amlint lsp` and the VS Code extension are new. Build on them.
 
-```bash
-ruff check amlint/
-pytest test_linter.py test_formats.py test_lsp.py -v
-```
+- **Go to definition and find references** for receiver and time interval names. **Rename a
+  receiver** and every route that uses it changes too.
+- **Completion** for receiver and time interval names, and for label names and values taken
+  from the matchers and from your Prometheus rules.
+- **`rules:` in `.amlint.yml`**, so the CLI and the editor read the same rule files, and the
+  `--rules` checks run in the editor too.
+- **Outline:** the route tree in the editor's outline view.
+- **Coverage in the editor:** above each route, how many cases in your `amlint test` file
+  reach it.
+- **More quick fixes:** "did you mean" for `undefined-receiver`, remove a `continue: true`
+  that does nothing.
+- **Open VSX** for Cursor and VSCodium users, and an icon for the extension.
 
-If you change routing, inhibition or how configs are read, also run the differential tests
-against a real Alertmanager: `scripts/differential.sh`. See
-[Differential tests](docs/contributing.md#differential-tests-against-alertmanager).
+## 0.8: templates and notifications
 
-## Open a pull request
+The biggest class of silent failures amlint doesn't catch yet.
 
-- One check or one fix per pull request is easiest to review.
-- Include a test that fails without your change and passes with it.
-- `ruff check amlint/` and `pytest test_linter.py test_formats.py test_lsp.py` pass.
-- For a new check, follow [Add a check](docs/contributing.md#how-to-add-a-new-check): the
-  function, `ALL_CHECKS`, `EXPLAINS` and `_DOCS_PAGES`, a test, and its docs under
-  `docs/checks/`.
-- Add a line to `CHANGELOG.md` under `## [Unreleased]`.
+- **Check notification templates.** Go template syntax in `.tmpl` files and in fields such as
+  `title:` and `text:`, and `{{ template "name" }}` calls to templates that don't exist.
+  Alertmanager only notices at send time, and the notification goes out empty. This is a big
+  item: amlint needs its own template parser, with no new dependencies.
+- **Deprecated syntax, with fixes.** `match`/`match_re` → `matchers`,
+  `source_match`/`target_match` → `source_matchers`/`target_matchers`, top-level
+  `mute_time_intervals` → `time_intervals`. Fixed by `amlint fix` or a quick fix in the editor.
+- **Secrets in plain text.** API keys and webhook URLs with tokens written into the config;
+  suggest the `*_file` fields. Must stay quiet on `testdata/real-world`.
+- **Time intervals:** an invalid `location`, intervals that are never active, and a route
+  whose intervals mute it all the time.
 
-## More
+## 0.9: scale and team policies
 
-- [Add a check](docs/contributing.md#how-to-add-a-new-check), and which severity to give it
-- [Differential tests against Alertmanager](docs/contributing.md#differential-tests-against-alertmanager)
-  and what to do when they fail
-- [Working on the playground](docs/contributing.md#the-playground)
-- Security issues: don't open a public issue; see [SECURITY.md](SECURITY.md).
-- Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **Policies in `.amlint.yml`, no code.** For example: every `severity=critical` alert
+  reaches a PagerDuty receiver, every `group_by` includes `alertname`, no `repeat_interval`
+  over 12h. Checked with the same routing simulation as `amlint route`.
+- **A running Alertmanager.** `amlint check --url http://alertmanager:9093` reads the loaded
+  config through its API, and `amlint diff` shows drift between the repository and what
+  actually runs.
+- **Matcher parsing modes and versions.** Mirror Alertmanager's `utf8-strict-mode` and
+  `classic-mode` feature flags, and add `--alertmanager-version` for checks that depend on it.
+  Extend the differential tests to `group_by` and timings, which
+  [fidelity](docs/fidelity.md#not-covered-yet) lists as not covered yet.
+- **CI formats:** `--format gitlab` for GitLab Code Quality, and `amlint test --format junit`
+  for test reports.
+
+## 1.0: a stable contract
+
+1.0 is less about new features and more about a promise not to break what works.
+
+- **Stable without a major release:** check codes (renamed only with an alias), the JSON and
+  SARIF output (with a published JSON Schema), exit codes, and the formats of `.amlint.yml`
+  and of the tests file.
+- **JSON Schemas for `.amlint.yml` and the tests file in SchemaStore**, so
+  yaml-language-server completes and checks them.
+- **Written policies:** which Alertmanager versions are supported, and how long a deprecated
+  check code or flag keeps working.
+- **Python API, or not:** either document `lint()`, `load_input()` and `Router` as public, or
+  say amlint is CLI only.
+- **Supply chain:** a signed Docker image (cosign), an SBOM, and multi-arch images.
+- **Distribution:** Homebrew core instead of the tap, and conda-forge.
+- **Docs per version** (mike), and the `Development Status :: 5 - Production/Stable`
+  classifier.
+- **Quiet on real configs:** run amlint on dozens of public configs (Helm charts,
+  kube-prometheus) and fix the noise before the release.
